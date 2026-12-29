@@ -32,6 +32,8 @@ type ServeMatcher struct {
 	port            int
 	endpoint        string
 	protocol        string
+	username        string
+	password        string
 	docker          occam.Docker
 	response        string
 	client          *http.Client
@@ -79,6 +81,15 @@ func (sm *ServeMatcher) WithProtocol(protocol string) *ServeMatcher {
 	return sm
 }
 
+// WithBasicAuth sets the username and password for HTTP Basic Authentication.
+// For example, WithBasicAuth("username", "password") will set the Authorization
+// header using Basic Authentication on the request.
+func (sm *ServeMatcher) WithBasicAuth(username, password string) *ServeMatcher {
+	sm.username = username
+	sm.password = password
+	return sm
+}
+
 // WithDocker sets the occam.Docker that the matcher will use to access
 // the 'actual' container's metadata.
 func (sm *ServeMatcher) WithDocker(docker occam.Docker) *ServeMatcher {
@@ -114,7 +125,16 @@ func (sm *ServeMatcher) Match(actual interface{}) (success bool, err error) {
 		return false, errors.New(message)
 	}
 
-	response, err := sm.client.Get(fmt.Sprintf("%s://%s:%s%s", sm.protocol, container.Host(), container.HostPort(port), sm.endpoint))
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s://%s:%s%s", sm.protocol, container.Host(), container.HostPort(port), sm.endpoint), nil)
+	if err != nil {
+		return false, err
+	}
+
+	if sm.username != "" || sm.password != "" {
+		req.SetBasicAuth(sm.username, sm.password)
+	}
+
+	response, err := sm.client.Do(req)
 
 	if err != nil {
 		return false, err
